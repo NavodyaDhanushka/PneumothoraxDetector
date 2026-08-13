@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback } from "react";
 
-const API_URL = "http://localhost:8001/api/v1/pneumothorax/predict";
+const API_URL = "http://localhost:8000/api/v1/pneumothorax/predict";
 
 const URGENCY_CONFIG = {
   High: {
@@ -35,6 +35,8 @@ export default function PneumothoraxDetector() {
   const [error, setError] = useState(null);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef(null);
+
+  const [heatmapMode, setHeatmapMode] = useState("boundary"); // "boundary" or "standard"
 
   const handleFile = useCallback((f) => {
     if (!f || !f.type.startsWith("image/")) {
@@ -308,27 +310,71 @@ export default function PneumothoraxDetector() {
                 </div>
               </div>
 
-              {/* Heatmap */}
               {result.heatmap_base64 && (
-                <div style={styles.heatmapCard}>
-                  <div style={styles.heatmapHeader}>
-                    <span style={styles.predLabel}>GRAD-CAM HEATMAP</span>
-                    <span style={styles.heatmapSub}>
-                      Regions influencing the prediction
-                    </span>
+                  <div style={styles.heatmapCard}>
+                    <div style={styles.heatmapHeader}>
+      <span style={styles.predLabel}>
+        {heatmapMode === "boundary" ? "BOUNDARY-AWARE GRAD-CAM" : "STANDARD GRAD-CAM"}
+      </span>
+                      <span style={styles.heatmapSub}>
+        {heatmapMode === "boundary"
+            ? "Lung-constrained with pleural boundary"
+            : "Raw activation (spreads outside lung)"}
+      </span>
+                    </div>
+
+                    {/* Toggle buttons */}
+                    <div style={styles.toggleRow}>
+                      <button
+                          style={{
+                            ...styles.toggleBtn,
+                            ...(heatmapMode === "standard" ? styles.toggleActive : {}),
+                          }}
+                          onClick={() => setHeatmapMode("standard")}
+                      >
+                        Standard
+                      </button>
+                      <button
+                          style={{
+                            ...styles.toggleBtn,
+                            ...(heatmapMode === "boundary" ? styles.toggleActive : {}),
+                          }}
+                          onClick={() => setHeatmapMode("boundary")}
+                      >
+                        Boundary-Aware
+                      </button>
+                    </div>
+
+                    <img
+                        src={`data:image/png;base64,${
+                            heatmapMode === "boundary"
+                                ? result.heatmap_base64
+                                : result.standard_heatmap_base64
+                        }`}
+                        alt="Grad-CAM heatmap overlay"
+                        style={styles.heatmapImg}
+                    />
+
+                    <div style={styles.heatmapLegend}>
+                      <span style={{ color: "#0000ff" }}>■</span> Low &nbsp;
+                      <span style={{ color: "#00ff00" }}>■</span> Medium &nbsp;
+                      <span style={{ color: "#ffff00" }}>■</span> High &nbsp;
+                      <span style={{ color: "#ff0000" }}>■</span> Very High
+                    </div>
                   </div>
-                  <img
-                    src={`data:image/png;base64,${result.heatmap_base64}`}
-                    alt="Grad-CAM heatmap overlay"
-                    style={styles.heatmapImg}
-                  />
-                  <div style={styles.heatmapLegend}>
-                    <span style={{ color: "#0000ff" }}>■</span> Low &nbsp;
-                    <span style={{ color: "#00ff00" }}>■</span> Medium &nbsp;
-                    <span style={{ color: "#ffff00" }}>■</span> High &nbsp;
-                    <span style={{ color: "#ff0000" }}>■</span> Very High
+              )}
+
+              {/* No heatmap needed for non-pneumothorax cases */}
+              {!result.heatmap_base64 && (
+                  <div style={styles.noHeatmapCard}>
+                    <span style={styles.noHeatmapIcon}>✓</span>
+                    <div>
+                      <div style={styles.noHeatmapTitle}>No Pneumothorax Detected</div>
+                      <div style={styles.noHeatmapSub}>
+                        No region highlighting required for this result
+                      </div>
+                    </div>
                   </div>
-                </div>
               )}
             </div>
           )}
@@ -715,5 +761,51 @@ const styles = {
     fontFamily: "'Space Mono', monospace",
     letterSpacing: "0.06em",
     textAlign: "center",
+  },
+  noHeatmapCard: {
+    background: "rgba(48,209,88,0.06)",
+    border: "1px solid rgba(48,209,88,0.25)",
+    borderRadius: 14,
+    padding: 24,
+    display: "flex",
+    alignItems: "center",
+    gap: 16,
+  },
+  noHeatmapIcon: {
+    fontSize: 28,
+    color: "#30d158",
+    flexShrink: 0,
+  },
+  noHeatmapTitle: {
+    fontSize: 15,
+    color: "#e8edf5",
+    marginBottom: 4,
+  },
+  noHeatmapSub: {
+    fontSize: 12,
+    color: "rgba(255,255,255,0.4)",
+  },
+  toggleRow: {
+    display: "flex",
+    gap: 8,
+    marginBottom: 4,
+  },
+  toggleBtn: {
+    flex: 1,
+    padding: "8px 0",
+    borderRadius: 8,
+    border: "1px solid rgba(255,255,255,0.1)",
+    background: "rgba(255,255,255,0.04)",
+    color: "rgba(255,255,255,0.5)",
+    fontSize: 12,
+    fontFamily: "'Space Mono', monospace",
+    cursor: "pointer",
+    transition: "all 0.2s",
+  },
+  toggleActive: {
+    background: "linear-gradient(135deg, #00d4ff, #0099cc)",
+    color: "#080c14",
+    border: "1px solid transparent",
+    fontWeight: 700,
   },
 };
